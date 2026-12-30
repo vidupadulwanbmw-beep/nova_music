@@ -72,11 +72,30 @@ jobs:
       - name: Build iOS Release App (No Codesign)
         run: flutter build ios --release --no-codesign
 
-      - name: Package unsigned IPA
+      - name: Package and verify unsigned IPA
         run: |
+          rm -rf Payload nova-music-ios-unsigned.ipa
           mkdir -p Payload
-          cp -R build/ios/iphoneos/Runner.app Payload/
-          zip -r -q nova-music-ios-unsigned.ipa Payload
+          ditto build/ios/iphoneos/Runner.app Payload/Runner.app
+
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" Payload/Runner.app/Info.plist)
+          echo "Packaged iOS CFBundleIdentifier: $BUNDLE_ID"
+          if [ "$BUNDLE_ID" != "com.example.novaMusic" ]; then
+            echo "Unexpected iOS bundle identifier: $BUNDLE_ID (expected com.example.novaMusic)"
+            exit 1
+          fi
+
+          zip -r -y -q nova-music-ios-unsigned.ipa Payload
+          unzip -t -q nova-music-ios-unsigned.ipa
+          ls -lh nova-music-ios-unsigned.ipa
+
+      - name: Add iOS signing note to job summary
+        run: |
+          {
+            echo "### iOS Unsigned IPA (\`nova-music-ios-unsigned.ipa\`)"
+            echo "- **Bundle Identifier:** \`com.example.novaMusic\`"
+            echo "- **Important:** This archive is unsigned (\`--no-codesign\`). Sign it via **Sideloadly** or **Xcode** before installing on a physical iPhone."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload iOS IPA artifact
         uses: actions/upload-artifact@v7
@@ -108,3 +127,7 @@ jobs:
             nova-music.apk
             nova-music-ios-unsigned.ipa
           generate_release_notes: true
+          body: |
+            ### Downloads
+            - **Android (`nova-music.apk`)**: Download and install directly on Android (`com.example.nova_music`).
+            - **iOS (`nova-music-ios-unsigned.ipa`)**: Unsigned IPA (`com.example.novaMusic`). Must be signed via **Sideloadly** or **Xcode** before installing on a real iPhone.

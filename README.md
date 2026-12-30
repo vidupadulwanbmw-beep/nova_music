@@ -18,7 +18,8 @@ Go to the **Releases** page on GitHub:
 1. **Android (`nova-music.apk`):**
    - Download `nova-music.apk` directly onto your Android phone and open it to install (allow "Install unknown apps" if prompted).
 2. **iOS (`nova-music-ios-unsigned.ipa`):**
-   - Because Apple requires app signing for physical iPhones, install `nova-music-ios-unsigned.ipa` using **AltStore**, **SideStore**, or **Sideloadly** with your Apple ID, or build & sign directly via Xcode (`ios/Runner.xcworkspace`).
+   - Bundle identifier: `com.example.novaMusic`.
+   - Because Apple requires code signing for physical iPhones, `nova-music-ios-unsigned.ipa` **must be signed via Sideloadly or Xcode** (or AltStore / SideStore) with your Apple ID before installing on a real iPhone.
 
 ## Local Development
 
