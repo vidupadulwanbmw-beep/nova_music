@@ -1,0 +1,36 @@
+name: nova_music
+description: "Nova Music — A modular AMOLED dark Flutter music streaming application."
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.6.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.14.0
+
+  # State management
+  provider: ^6.1.6
+
+  # Audio playback & background media controls
+  just_audio: ^0.10.6
+  audio_service: ^0.18.19
+
+  # Streaming source extraction
+  youtube_explode_dart: ^3.1.0
+
+  # Image caching
+  cached_network_image: ">=3.4.1 <5.0.0"
+
+  # Local storage & playlists cache
+  hive_flutter: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ">=5.0.0 <7.0.0"
+
+flutter:
+  uses-material-design: true
