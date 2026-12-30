@@ -7,6 +7,8 @@ import 'package:nova_music/features/player/providers/player_provider.dart';
 import 'package:nova_music/features/player/services/nova_audio_handler.dart';
 import 'package:nova_music/features/player/services/youtube_music_service.dart';
 import 'package:nova_music/features/search/providers/search_provider.dart';
+import 'package:nova_music/features/updates/providers/update_provider.dart';
+import 'package:nova_music/features/updates/services/github_update_service.dart';
 import 'package:nova_music/widgets/main_shell.dart';
 import 'package:provider/provider.dart';
 
@@ -16,11 +18,13 @@ class NovaMusicApp extends StatelessWidget {
     super.key,
     this.audioHandler,
     this.youtubeService,
+    this.updateService,
     this.enableNetworkAutoLoad = true,
   });
 
   final NovaAudioHandler? audioHandler;
   final YoutubeMusicService? youtubeService;
+  final GitHubUpdateService? updateService;
   final bool enableNetworkAutoLoad;
 
   @override
@@ -37,6 +41,9 @@ class NovaMusicApp extends StatelessWidget {
         ),
         ChangeNotifierProvider<LibraryProvider>(
           create: (_) => LibraryProvider(),
+        ),
+        ChangeNotifierProvider<UpdateProvider>(
+          create: (_) => UpdateProvider(service: updateService),
         ),
         ChangeNotifierProxyProvider2<YoutubeMusicService, LibraryProvider,
             PlayerProvider>(
@@ -67,7 +74,7 @@ class NovaMusicApp extends StatelessWidget {
         title: AppConstants.appName,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.amoledDark,
-        home: const MainShell(),
+        home: MainShell(checkUpdatesOnStart: enableNetworkAutoLoad),
       ),
     );
   }

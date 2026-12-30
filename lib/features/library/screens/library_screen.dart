@@ -5,6 +5,7 @@ import 'package:nova_music/features/library/models/playlist.dart';
 import 'package:nova_music/features/library/providers/library_provider.dart';
 import 'package:nova_music/features/player/models/track.dart';
 import 'package:nova_music/features/player/providers/player_provider.dart';
+import 'package:nova_music/features/settings/screens/settings_screen.dart';
 import 'package:nova_music/widgets/glass_card.dart';
 import 'package:nova_music/widgets/track_tile.dart';
 import 'package:provider/provider.dart';
@@ -23,16 +24,22 @@ class LibraryScreen extends StatelessWidget {
         padding: const EdgeInsets.all(AppConstants.pagePadding),
         children: <Widget>[
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
-              Text(
-                'Your Library',
-                style: Theme.of(context).textTheme.headlineMedium,
+              Expanded(
+                child: Text(
+                  'Your Library',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
               ),
               IconButton(
                 onPressed: () => _showCreatePlaylistDialog(context),
                 tooltip: 'Create playlist',
                 icon: const Icon(Icons.add_rounded, size: 28),
+              ),
+              IconButton(
+                onPressed: () => SettingsScreen.open(context),
+                tooltip: 'Settings',
+                icon: const Icon(Icons.settings_outlined),
               ),
             ],
           ),

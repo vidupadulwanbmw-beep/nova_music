@@ -6,6 +6,10 @@ abstract final class AppConstants {
   static const String playlistsBox = 'playlists_box';
   static const String metadataCacheBox = 'metadata_cache_box';
 
+  /// GitHub repository used for release update checks.
+  static const String githubOwner = 'vidupadulwan';
+  static const String githubRepo = 'nova_music';
+
   /// Layout metrics.
   static const double pagePadding = 16;
   static const double cardRadius = 18;

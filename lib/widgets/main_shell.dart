@@ -1,13 +1,21 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:nova_music/core/theme/app_colors.dart';
 import 'package:nova_music/features/home/screens/home_screen.dart';
 import 'package:nova_music/features/library/screens/library_screen.dart';
 import 'package:nova_music/features/player/widgets/mini_player.dart';
 import 'package:nova_music/features/search/screens/search_screen.dart';
+import 'package:nova_music/features/updates/providers/update_provider.dart';
+import 'package:nova_music/features/updates/services/github_update_service.dart';
+import 'package:nova_music/features/updates/widgets/update_bottom_sheet.dart';
+import 'package:provider/provider.dart';
 
 /// Root navigation shell with AMOLED bottom navigation and docked [MiniPlayer].
 class MainShell extends StatefulWidget {
-  const MainShell({super.key});
+  const MainShell({super.key, this.checkUpdatesOnStart = true});
+
+  final bool checkUpdatesOnStart;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -21,6 +29,34 @@ class _MainShellState extends State<MainShell> {
     SearchScreen(),
     LibraryScreen(),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.checkUpdatesOnStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_checkForUpdatesSilently());
+      });
+    }
+  }
+
+  Future<void> _checkForUpdatesSilently() async {
+    if (!mounted) {
+      return;
+    }
+    final result = await context.read<UpdateProvider>().checkForUpdates();
+    if (!mounted) {
+      return;
+    }
+    if (result.status == UpdateStatus.updateAvailable &&
+        result.release != null) {
+      await UpdateBottomSheet.show(
+        context,
+        release: result.release!,
+        currentVersionLabel: result.formattedCurrentVersion,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -3,6 +3,7 @@ import 'package:nova_music/core/theme/app_colors.dart';
 import 'package:nova_music/core/utils/constants.dart';
 import 'package:nova_music/features/home/providers/home_provider.dart';
 import 'package:nova_music/features/player/providers/player_provider.dart';
+import 'package:nova_music/features/settings/screens/settings_screen.dart';
 import 'package:nova_music/widgets/glass_card.dart';
 import 'package:nova_music/widgets/track_tile.dart';
 import 'package:provider/provider.dart';
@@ -72,6 +73,11 @@ class HomeScreen extends StatelessWidget {
                 },
                 tooltip: 'Refresh',
                 icon: const Icon(Icons.refresh_rounded),
+              ),
+              IconButton(
+                onPressed: () => SettingsScreen.open(context),
+                tooltip: 'Settings',
+                icon: const Icon(Icons.settings_outlined),
               ),
             ],
           ),
