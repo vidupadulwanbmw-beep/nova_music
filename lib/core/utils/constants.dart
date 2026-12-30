@@ -7,7 +7,7 @@ abstract final class AppConstants {
   static const String metadataCacheBox = 'metadata_cache_box';
 
   /// GitHub repository used for release update checks.
-  static const String githubOwner = 'vidupadulwan';
+  static const String githubOwner = 'vidupadulwanbmw-beep';
   static const String githubRepo = 'nova_music';
 
   /// Layout metrics.
