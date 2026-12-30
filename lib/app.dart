@@ -6,6 +6,7 @@ import 'package:nova_music/features/library/providers/library_provider.dart';
 import 'package:nova_music/features/player/providers/player_provider.dart';
 import 'package:nova_music/features/player/services/nova_audio_handler.dart';
 import 'package:nova_music/features/player/services/youtube_music_service.dart';
+import 'package:nova_music/features/player/youtube_audio_service.dart';
 import 'package:nova_music/features/search/providers/search_provider.dart';
 import 'package:nova_music/features/updates/providers/update_provider.dart';
 import 'package:nova_music/features/updates/services/github_update_service.dart';
@@ -17,12 +18,14 @@ class NovaMusicApp extends StatelessWidget {
   const NovaMusicApp({
     super.key,
     this.audioHandler,
+    this.youtubeAudioService,
     this.youtubeService,
     this.updateService,
     this.enableNetworkAutoLoad = true,
   });
 
   final NovaAudioHandler? audioHandler;
+  final YoutubeAudioService? youtubeAudioService;
   final YoutubeMusicService? youtubeService;
   final GitHubUpdateService? updateService;
   final bool enableNetworkAutoLoad;
@@ -31,8 +34,20 @@ class NovaMusicApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
+        Provider<YoutubeAudioService>(
+          create: (_) => youtubeAudioService ?? YoutubeAudioService(),
+          dispose: (_, service) {
+            if (youtubeAudioService == null) {
+              service.dispose();
+            }
+          },
+        ),
         Provider<YoutubeMusicService>(
-          create: (_) => youtubeService ?? YoutubeMusicService(),
+          create: (ctx) =>
+              youtubeService ??
+              YoutubeMusicService(
+                audioService: ctx.read<YoutubeAudioService>(),
+              ),
           dispose: (_, service) {
             if (youtubeService == null) {
               service.dispose();
@@ -45,14 +60,15 @@ class NovaMusicApp extends StatelessWidget {
         ChangeNotifierProvider<UpdateProvider>(
           create: (_) => UpdateProvider(service: updateService),
         ),
-        ChangeNotifierProxyProvider2<YoutubeMusicService, LibraryProvider,
-            PlayerProvider>(
+        ChangeNotifierProxyProvider3<YoutubeAudioService, YoutubeMusicService,
+            LibraryProvider, PlayerProvider>(
           create: (ctx) => PlayerProvider(
             audioHandler: audioHandler,
+            audioService: ctx.read<YoutubeAudioService>(),
             youtubeService: ctx.read<YoutubeMusicService>(),
             libraryProvider: ctx.read<LibraryProvider>(),
           ),
-          update: (_, __, library, previous) {
+          update: (_, __, ___, library, previous) {
             final player = previous ?? PlayerProvider(audioHandler: audioHandler);
             player.attachLibrary(library);
             return player;

@@ -8,6 +8,7 @@ import 'package:nova_music/features/library/providers/library_provider.dart';
 import 'package:nova_music/features/player/models/track.dart';
 import 'package:nova_music/features/player/services/nova_audio_handler.dart';
 import 'package:nova_music/features/player/services/youtube_music_service.dart';
+import 'package:nova_music/features/player/youtube_audio_service.dart';
 
 enum PlaybackRepeatMode { off, all, one }
 
@@ -16,9 +17,11 @@ enum PlaybackRepeatMode { off, all, one }
 class PlayerProvider extends ChangeNotifier {
   PlayerProvider({
     NovaAudioHandler? audioHandler,
+    YoutubeAudioService? audioService,
     YoutubeMusicService? youtubeService,
     LibraryProvider? libraryProvider,
   })  : _audioHandler = audioHandler,
+        _audioService = audioService,
         _youtubeService = youtubeService,
         _libraryProvider = libraryProvider,
         _queue = List<Track>.from(_demoTracks) {
@@ -27,32 +30,28 @@ class PlayerProvider extends ChangeNotifier {
 
   static const List<Track> _demoTracks = <Track>[
     Track(
-      id: 'jfKfPfyJRdk',
-      title: 'lofi hip hop radio - beats to relax/study to',
-      artist: 'Lofi Girl',
-      album: 'Nova Picks',
-      duration: Duration(minutes: 3, seconds: 42),
-      artworkUrl: 'https://img.youtube.com/vi/jfKfPfyJRdk/hqdefault.jpg',
-      streamSourceId: 'jfKfPfyJRdk',
-    ),
-    Track(
-      id: '4xDzrJKXOOY',
-      title: 'synthwave radio - chill synth / retro beats',
-      artist: 'Lofi Girl Synthwave',
-      album: 'AMOLED Horizons',
-      duration: Duration(minutes: 4, seconds: 15),
-      artworkUrl: 'https://img.youtube.com/vi/4xDzrJKXOOY/hqdefault.jpg',
-      streamSourceId: '4xDzrJKXOOY',
-    ),
-    Track(
-      id: '5qap5aO4i9A',
-      title: 'Midnight Telemetry (Ambient Mix)',
+      id: 'nova-demo-1',
+      title: 'Midnight Telemetry',
       artist: 'Kairo & The Echoes',
+      album: 'AMOLED Horizons',
+      duration: Duration(minutes: 3, seconds: 42),
+    ),
+    Track(
+      id: 'nova-demo-2',
+      title: 'Neon Rain on Glass',
+      artist: 'Vespera',
+      album: 'Static Bloom',
+      duration: Duration(minutes: 4, seconds: 15),
+    ),
+    Track(
+      id: 'nova-demo-3',
+      title: 'Orbital Drift',
+      artist: 'Solstice Signal',
       album: 'Deep Space FM',
       duration: Duration(minutes: 3, seconds: 28),
     ),
     Track(
-      id: 'DWcJFNfaw9c',
+      id: 'nova-demo-4',
       title: 'Ultraviolet Pulse',
       artist: 'Mira Vance',
       album: 'Night Drive',
@@ -61,6 +60,7 @@ class PlayerProvider extends ChangeNotifier {
   ];
 
   final NovaAudioHandler? _audioHandler;
+  final YoutubeAudioService? _audioService;
   final YoutubeMusicService? _youtubeService;
   LibraryProvider? _libraryProvider;
 
@@ -182,6 +182,14 @@ class PlayerProvider extends ChangeNotifier {
         _position == Duration.zero &&
         track.streamSourceId != null) {
       await playTrackAt(_currentIndex);
+    } else if (track.streamSourceId == null) {
+      _isPlaying = !_isPlaying;
+      if (_isPlaying) {
+        _startFallbackTicker();
+      } else {
+        _stopFallbackTicker();
+      }
+      notifyListeners();
     } else {
       await handler.play();
     }
@@ -192,6 +200,7 @@ class PlayerProvider extends ChangeNotifier {
       return;
     }
 
+    _stopFallbackTicker();
     _currentIndex = index;
     _position = Duration.zero;
     _knownDuration = Duration.zero;
@@ -200,8 +209,10 @@ class PlayerProvider extends ChangeNotifier {
     _libraryProvider?.recordPlayed(track);
 
     final handler = _audioHandler;
-    final yt = _youtubeService;
-    if (handler == null || yt == null || track.streamSourceId == null) {
+    final sourceId = track.streamSourceId?.trim();
+    final hasResolver = _audioService != null || _youtubeService != null;
+
+    if (handler == null || !hasResolver || sourceId == null || sourceId.isEmpty) {
       _isPlaying = true;
       _startFallbackTicker();
       notifyListeners();
@@ -212,21 +223,39 @@ class PlayerProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final streamUri =
-          await yt.resolveAudioStreamUri(track.streamSourceId!);
+      final streamUri = _audioService != null
+          ? await _audioService.resolveAudioStreamUri(sourceId)
+          : await _youtubeService!.resolveAudioStreamUri(sourceId);
+
+      NovaAudioHandler.assertValidStreamUri(streamUri, videoId: sourceId);
+
+      final artUri = track.artworkUrl != null
+          ? Uri.tryParse(track.artworkUrl!.trim())
+          : null;
+      final validArtUri =
+          (artUri != null && artUri.hasScheme && artUri.host.isNotEmpty)
+              ? artUri
+              : null;
+
       final mediaItem = MediaItem(
-        id: track.id,
+        id: sourceId,
         title: track.title,
         artist: track.artist,
         album: track.album,
         duration: track.duration > Duration.zero ? track.duration : null,
-        artUri: track.artworkUrl != null ? Uri.tryParse(track.artworkUrl!) : null,
+        artUri: validArtUri,
       );
       await handler.playUri(streamUri, mediaItem);
       _isPlaying = true;
+    } on AudioStreamException catch (error) {
+      _isPlaying = false;
+      _errorMessage =
+          'Audio stream failed for "${error.videoId}": ${error.reason}';
+      debugPrint('[PlayerProvider] $_errorMessage');
     } catch (error) {
       _isPlaying = false;
-      _errorMessage = 'Could not load audio stream: $error';
+      _errorMessage = 'Audio stream failed for "$sourceId": $error';
+      debugPrint('[PlayerProvider] $_errorMessage');
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -244,7 +273,7 @@ class PlayerProvider extends ChangeNotifier {
     _position = clamped;
     notifyListeners();
 
-    if (_audioHandler != null) {
+    if (_audioHandler != null && currentTrack?.streamSourceId != null) {
       await _audioHandler.seek(clamped);
     }
   }

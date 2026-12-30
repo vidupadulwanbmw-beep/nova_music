@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:nova_music/features/player/youtube_audio_service.dart';
 
 /// Background audio handler bridging `just_audio` and `audio_service`.
 class NovaAudioHandler extends BaseAudioHandler with SeekHandler {
@@ -35,13 +36,47 @@ class NovaAudioHandler extends BaseAudioHandler with SeekHandler {
   Duration? get currentDuration => _player.duration;
   bool get isPlaying => _player.playing;
 
-  /// Loads [uri] with [item] metadata and starts playback immediately.
-  Future<void> playUri(Uri uri, MediaItem item) async {
-    mediaItem.add(item);
-    await _player.setAudioSource(
-      AudioSource.uri(uri, tag: item),
+  /// Validates [uri] has a valid scheme and host before calling `setAudioSource`.
+  static void assertValidStreamUri(Uri uri, {required String videoId}) {
+    final raw = uri.toString().trim();
+    if (raw.isEmpty || !uri.hasScheme || uri.host.isEmpty) {
+      final exception = AudioStreamException(
+        videoId: videoId,
+        reason: 'Blocked invalid stream URI "$raw" (no scheme or host).',
+      );
+      debugPrint('[NovaAudioHandler] $exception');
+      throw exception;
+    }
+  }
+
+  /// Validates [rawUrl], loads it with [item] metadata, and starts playback.
+  Future<void> playUrl(String rawUrl, MediaItem item) async {
+    final uri = YoutubeAudioService.validateStreamUrl(
+      rawUrl,
+      videoId: item.id,
     );
-    await _player.play();
+    await playUri(uri, item);
+  }
+
+  /// Loads [uri] with [item] metadata after guarding against invalid URIs.
+  Future<void> playUri(Uri uri, MediaItem item) async {
+    assertValidStreamUri(uri, videoId: item.id);
+    mediaItem.add(item);
+
+    try {
+      debugPrint(
+        '[NovaAudioHandler] Setting audio source for videoId=${item.id} (host: ${uri.host}).',
+      );
+      await _player.setAudioSource(
+        AudioSource.uri(uri, tag: item),
+      );
+      await _player.play();
+    } catch (error) {
+      debugPrint(
+        '[NovaAudioHandler] Audio source/playback failed for videoId=${item.id} (host: ${uri.host}): $error',
+      );
+      rethrow;
+    }
   }
 
   @override

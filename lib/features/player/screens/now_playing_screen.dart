@@ -106,7 +106,7 @@ class NowPlayingScreen extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 player.errorMessage!,
-                                maxLines: 2,
+                                maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: AppColors.textPrimary,

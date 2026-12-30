@@ -1,16 +1,22 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nova_music/app.dart';
 import 'package:nova_music/features/library/providers/library_provider.dart';
 import 'package:nova_music/features/player/models/track.dart';
+import 'package:nova_music/features/player/providers/player_provider.dart';
+import 'package:nova_music/features/player/services/nova_audio_handler.dart';
+import 'package:nova_music/features/player/youtube_audio_service.dart';
 import 'package:nova_music/features/updates/models/app_release.dart';
 import 'package:nova_music/features/updates/services/github_update_service.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:provider/provider.dart';
 
 PackageInfo _fakePackageInfo({
   String version = '0.1.0',
@@ -22,6 +28,61 @@ PackageInfo _fakePackageInfo({
     version: version,
     buildNumber: buildNumber,
   );
+}
+
+class _FailingYoutubeAudioService extends YoutubeAudioService {
+  _FailingYoutubeAudioService(this.errorToThrow);
+
+  final Object errorToThrow;
+
+  @override
+  Future<Uri> resolveAudioStreamUri(String videoId) async {
+    throw errorToThrow;
+  }
+}
+
+class _FakeAudioHandler extends NovaAudioHandler {
+  _FakeAudioHandler() : super(player: _NoopAudioPlayer());
+
+  Uri? lastLoadedUri;
+
+  @override
+  Future<void> playUri(Uri uri, MediaItem item) async {
+    NovaAudioHandler.assertValidStreamUri(uri, videoId: item.id);
+    lastLoadedUri = uri;
+  }
+}
+
+class _NoopAudioPlayer implements AudioPlayer {
+  @override
+  Stream<PlaybackEvent> get playbackEventStream => const Stream.empty();
+
+  @override
+  Stream<ProcessingState> get processingStateStream => const Stream.empty();
+
+  @override
+  Stream<Duration> get positionStream => const Stream.empty();
+
+  @override
+  Stream<Duration?> get durationStream => const Stream.empty();
+
+  @override
+  Stream<PlayerState> get playerStateStream => const Stream.empty();
+
+  @override
+  Duration get position => Duration.zero;
+
+  @override
+  Duration? get duration => Duration.zero;
+
+  @override
+  bool get playing => false;
+
+  @override
+  Future<void> dispose() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }
 
 void main() {
@@ -42,6 +103,120 @@ void main() {
     expect(restored.artist, track.artist);
     expect(restored.duration, track.duration);
     expect(restored.streamSourceId, track.streamSourceId);
+  });
+
+  test('YoutubeAudioService validates stream URLs and rejects missing host',
+      () {
+    final valid = YoutubeAudioService.validateStreamUrl(
+      'https://rr1---sn-example.googlevideo.com/videoplayback?itag=140',
+      videoId: 'dQw4w9WgXcQ',
+    );
+    expect(valid.hasScheme, isTrue);
+    expect(valid.host, 'rr1---sn-example.googlevideo.com');
+
+    for (final badUrl in <String>[
+      '',
+      '   ',
+      '/videoplayback',
+      'https:///videoplayback',
+      'not a valid uri',
+    ]) {
+      expect(
+        () => YoutubeAudioService.validateStreamUrl(
+          badUrl,
+          videoId: 'dQw4w9WgXcQ',
+        ),
+        throwsA(
+          isA<AudioStreamException>().having(
+            (e) => e.toString(),
+            'message',
+            contains('dQw4w9WgXcQ'),
+          ),
+        ),
+      );
+    }
+  });
+
+  test('NovaAudioHandler blocks invalid or no-host URIs before playback', () {
+    expect(
+      () => NovaAudioHandler.assertValidStreamUri(
+        Uri(),
+        videoId: 'vid-xyz',
+      ),
+      throwsA(
+        isA<AudioStreamException>().having(
+          (e) => e.videoId,
+          'videoId',
+          'vid-xyz',
+        ),
+      ),
+    );
+  });
+
+  test('PlayerProvider surfaces videoId and reason on stream extraction failure',
+      () async {
+    final provider = PlayerProvider(
+      audioHandler: _FakeAudioHandler(),
+      audioService: _FailingYoutubeAudioService(
+        const AudioStreamException(
+          videoId: 'xyz987',
+          reason: 'Audio-only streams are empty or blocked.',
+        ),
+      ),
+    );
+
+    await provider.playSingleTrack(
+      const Track(
+        id: 'xyz987',
+        title: 'Blocked Track',
+        artist: 'Test Artist',
+        album: 'Test',
+        duration: Duration(minutes: 3),
+        streamSourceId: 'xyz987',
+      ),
+    );
+
+    expect(provider.isPlaying, isFalse);
+    expect(provider.errorMessage, contains('xyz987'));
+    expect(
+      provider.errorMessage,
+      contains('Audio-only streams are empty or blocked.'),
+    );
+  });
+
+  testWidgets('MainShell shows SnackBar with videoId when stream fails',
+      (tester) async {
+    final failingService = _FailingYoutubeAudioService(
+      const AudioStreamException(
+        videoId: 'iosFail01',
+        reason: 'Audio-only streams are empty or blocked.',
+      ),
+    );
+
+    await tester.pumpWidget(
+      NovaMusicApp(
+        enableNetworkAutoLoad: false,
+        audioHandler: _FakeAudioHandler(),
+        youtubeAudioService: failingService,
+      ),
+    );
+
+    final homeContext = tester.element(find.text('Quick Picks'));
+    final player = homeContext.read<PlayerProvider>();
+    await player.playSingleTrack(
+      const Track(
+        id: 'iosFail01',
+        title: 'Test Stream',
+        artist: 'Test Artist',
+        album: 'Test',
+        duration: Duration(minutes: 3),
+        streamSourceId: 'iosFail01',
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.textContaining('iosFail01'), findsOneWidget);
   });
 
   test('LibraryProvider manages likes and playlists', () {
@@ -252,12 +427,9 @@ void main() {
     expect(find.text('Search'), findsOneWidget);
     expect(find.text('Library'), findsOneWidget);
 
-    expect(
-      find.text('lofi hip hop radio - beats to relax/study to'),
-      findsWidgets,
-    );
+    expect(find.text('Midnight Telemetry'), findsWidgets);
 
-    await tester.tap(find.text('Lofi Girl').last);
+    await tester.tap(find.text('Kairo & The Echoes').last);
     await tester.pumpAndSettle();
 
     expect(find.text('NOW PLAYING'), findsOneWidget);

@@ -1,14 +1,23 @@
 import 'package:nova_music/features/player/models/track.dart';
+import 'package:nova_music/features/player/youtube_audio_service.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
-/// Searches music tracks and resolves audio stream URLs via `youtube_explode_dart`.
+/// Searches music tracks and delegates audio stream extraction to [YoutubeAudioService].
 class YoutubeMusicService {
-  YoutubeMusicService({YoutubeExplode? client})
-      : _yt = client ?? YoutubeExplode();
+  YoutubeMusicService({
+    YoutubeExplode? client,
+    YoutubeAudioService? audioService,
+  })  : _yt = client ?? YoutubeExplode(),
+        _ownsClient = client == null,
+        _audioService = audioService;
 
   final YoutubeExplode _yt;
+  final bool _ownsClient;
+  late final YoutubeAudioService _resolvedAudioService =
+      _audioService ?? YoutubeAudioService(client: _yt);
+  final YoutubeAudioService? _audioService;
 
-  /// Searches YouTube for tracks matching [query].
+  /// Searches YouTube for non-live tracks matching [query].
   Future<List<Track>> searchTracks(String query, {int limit = 20}) async {
     final trimmed = query.trim();
     if (trimmed.isEmpty) {
@@ -33,20 +42,17 @@ class YoutubeMusicService {
         .toList();
   }
 
-  /// Resolves the highest-bitrate playable audio stream URL for [videoId].
-  Future<Uri> resolveAudioStreamUri(String videoId) async {
-    final manifest = await _yt.videos.streams.getManifest(videoId);
-    if (manifest.audioOnly.isNotEmpty) {
-      final bestAudio = manifest.audioOnly.withHighestBitrate();
-      return bestAudio.url;
-    }
-    if (manifest.muxed.isNotEmpty) {
-      return manifest.muxed.withHighestBitrate().url;
-    }
-    throw StateError('No playable audio stream found for $videoId.');
+  /// Resolves a validated audio-only stream [Uri] for [videoId].
+  Future<Uri> resolveAudioStreamUri(String videoId) {
+    return _resolvedAudioService.resolveAudioStreamUri(videoId);
   }
 
   void dispose() {
-    _yt.close();
+    if (_audioService == null) {
+      _resolvedAudioService.dispose();
+    }
+    if (_ownsClient) {
+      _yt.close();
+    }
   }
 }

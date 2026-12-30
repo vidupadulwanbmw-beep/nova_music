@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nova_music/core/theme/app_colors.dart';
 import 'package:nova_music/features/home/screens/home_screen.dart';
 import 'package:nova_music/features/library/screens/library_screen.dart';
+import 'package:nova_music/features/player/providers/player_provider.dart';
 import 'package:nova_music/features/player/widgets/mini_player.dart';
 import 'package:nova_music/features/search/screens/search_screen.dart';
 import 'package:nova_music/features/updates/providers/update_provider.dart';
@@ -23,6 +24,8 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _selectedIndex = 0;
+  String? _lastShownError;
+  PlayerProvider? _playerProvider;
 
   static const List<Widget> _pages = <Widget>[
     HomeScreen(),
@@ -38,6 +41,61 @@ class _MainShellState extends State<MainShell> {
         unawaited(_checkForUpdatesSilently());
       });
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final player = context.read<PlayerProvider>();
+    if (_playerProvider != player) {
+      _playerProvider?.removeListener(_handlePlayerChange);
+      _playerProvider = player;
+      _playerProvider?.addListener(_handlePlayerChange);
+    }
+  }
+
+  @override
+  void dispose() {
+    _playerProvider?.removeListener(_handlePlayerChange);
+    super.dispose();
+  }
+
+  void _handlePlayerChange() {
+    final error = _playerProvider?.errorMessage;
+    if (error == null) {
+      _lastShownError = null;
+      return;
+    }
+    if (error == _lastShownError || !mounted) {
+      return;
+    }
+    _lastShownError = error;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.surfaceCard,
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 6),
+          content: Text(
+            error,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: AppColors.textPrimary),
+          ),
+          action: SnackBarAction(
+            label: 'Dismiss',
+            textColor: AppColors.accentGlow,
+            onPressed: () => _playerProvider?.clearError(),
+          ),
+        ),
+      );
+    });
   }
 
   Future<void> _checkForUpdatesSilently() async {
