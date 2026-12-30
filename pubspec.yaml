@@ -1,7 +1,7 @@
 name: nova_music
 description: "Nova Music — A modular AMOLED dark Flutter music streaming application."
 publish_to: "none"
-version: 0.1.0+1
+version: 0.1.1+2
 
 environment:
   sdk: ">=3.6.0 <4.0.0"

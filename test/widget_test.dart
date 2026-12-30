@@ -153,6 +153,50 @@ void main() {
     );
   });
 
+  test('YoutubeAudioService falls back to InnerTube audio/mp4 when StreamManifest throws',
+      () async {
+    final mockHttp = MockClient((request) async {
+      if (request.method == 'POST') {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'playabilityStatus': <String, dynamic>{'status': 'OK'},
+            'streamingData': <String, dynamic>{
+              'adaptiveFormats': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'itag': 251,
+                  'mimeType': 'audio/webm; codecs="opus"',
+                  'bitrate': 160000,
+                  'url': 'https://rr1---sn.googlevideo.com/videoplayback?itag=251',
+                },
+                <String, dynamic>{
+                  'itag': 140,
+                  'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                  'bitrate': 128000,
+                  'url': 'https://rr3---sn.googlevideo.com/videoplayback?itag=140',
+                },
+              ],
+            },
+          }),
+          200,
+        );
+      }
+      if (request.method == 'GET' && request.url.host == 'rr3---sn.googlevideo.com') {
+        return http.Response('', 206);
+      }
+      return http.Response('', 403);
+    });
+
+    final service = YoutubeAudioService(
+      httpClient: mockHttp,
+      manifestResolver: (_) => throw ArgumentError('No host specified in URI'),
+    );
+
+    final uri = await service.resolveAudioStreamUri('PgCliOxl41o');
+    expect(uri.host, 'rr3---sn.googlevideo.com');
+    expect(uri.queryParameters['itag'], '140');
+    service.dispose();
+  });
+
   test('PlayerProvider surfaces videoId and reason on stream extraction failure',
       () async {
     final provider = PlayerProvider(
